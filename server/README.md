@@ -6,8 +6,7 @@
 
 ### 环境准备
 
-- 本项目基于 `Node.js 14` 开发，建议运行环境的Node版本大于此版本
-- MySql
+- Node.js 24 及以上（使用内置的 `node:sqlite`，无需安装数据库）
 
 
 
@@ -19,7 +18,7 @@
 
 这个配置文件中的配置项可以由用户自定义。
 
-请复制完整配置文件 `data/config-full.js` 中的内容并创建 `data/config.js` 。用户配置文件中包含了基础配置和数据库配置。
+请复制完整配置文件 `data/config-full.js` 中的内容并创建 `data/config.js` 。用户配置文件中包含了基础配置和网站信息配置。
 
 ```javascript
 // 用户配置文件 config.js
@@ -32,16 +31,6 @@ const baseConfig = {
   surviveDays: 90, // 图片存活天数（即图片保存多少天，到期即清理） 0为不清理
   retryTimeout: 10000, // 错误重试间隔。共重试10次，每次间隔时间递增，这里指的是首次间隔时间 (单位:ms)
   key: 'abcdefgh', // 鉴权密钥。用于需要鉴权才能访问的接口
-};
-
-// 数据库配置 (注意：除数据库连接池大小外，以下配置项提及的内容需在安装前准备好并填入)
-const databaseConfig = {
-  host: "127.0.0.1", // 数据库链接地址
-  port: "3306", // 数据库连接端口
-  database: "bing", // 数据库名
-  user: "bing", // 数据库用户名
-  password: "bing", // 数据库密码
-  connectionLimit: 100, // 数据库连接池大小
 };
 
 // 网站信息配置
@@ -65,7 +54,6 @@ const infoConfig = {
 
 module.exports = {
   baseConfig,
-  databaseConfig,
   infoConfig,
 };
 ```
@@ -86,6 +74,7 @@ module.exports = {
 // 安装配置
 const installConfig = {
   databaseVersion: 1,
+  databaseFile: process.env.DATABASE_FILE || "data/bing.sqlite", // SQLite 数据库文件 (相对于服务端根目录)
   dir: "data/resources", // 图片在服务端的真实保存路径 (相对于根目录、首尾不能为'/'')
   databaseTable: "bing", // 数据库表名-数据 (可在安装前更改)
   databaseTableInfo: "info", // 数据库表名-信息 (可在安装前更改)
@@ -103,6 +92,7 @@ const apiConfig = {
   GET_IMAGE: "api/getImage", // 获取当天图片
   GET_LIST: "api/getList", // 获取图片列表
   GET_INFO: "api/getInfo", // 获取图片详情
+  GET_RANDOM: "api/getRandom", // 随机图片列表
   GET_WEBINFO: "api/getWebInfo", // 获取网站信息
   GET_BING: "api/getBing", // 获取随机图片
   GET_RANDOM_INFO: "api/getRandomInfo", // 获取随机数据信息
@@ -122,8 +112,10 @@ module.exports = {
 
 ##### 安装依赖
 
+依赖版本由 `pnpm-lock.yaml` 锁定（pnpm 8，与 Docker 构建一致）：
+
 ```
-npm install
+npx pnpm@8 install
 ```
 
 
@@ -141,6 +133,24 @@ npm run serve
 ```
 npm run dev
 ```
+
+
+
+### 从 MySQL 迁移
+
+旧版本使用 MySQL 存储数据，现已改为内置 SQLite（`data/bing.sqlite`），首次启动时自动建表。迁移旧数据有两种方式：
+
+推荐这样导出：
+
+```
+mysqldump --no-create-info --complete-insert \
+  -h <host> -u <user> -p <database> bing > bing.sql
+```
+
+- **启动时自动导入**：将 `.sql` 文件放进 `data/` 目录（Docker 部署即映射到 `/usr/src/app/data` 的宿主机目录）后启动服务。程序会按文件名顺序导入，成功后删除 SQL 文件；失败时保留文件并终止启动。
+- **手动导入**：`npm run import:mysql <dump.sql>`，或导入 JSON 数组：`npm run import:mysql-json <bing.json>`。
+
+导入器支持 mysqldump 的批量 `INSERT`、完整字段列表、MySQL 字符串转义以及旧版七字段表结构；建表、锁表等 MySQL 专用语句会被忽略。导入会保留原记录的 `id`（前端详情页链接依赖它），同日期的记录会被覆盖。请在新版本**首次启动之前**完成导入，否则新抓取的记录可能与旧数据的 `id` 冲突导致导入失败。
 
 
 
@@ -162,7 +172,7 @@ npm run dev
 ---
 
 ## 2. 获取图片列表
-支持分页查询历史图片数据。
+支持分页查询历史图片数据，可按日期或关键词筛选。
 
 - **请求地址**: `/getList`
 - **请求方法**: `GET`
@@ -170,13 +180,19 @@ npm run dev
 
 | 参数名 | 类型 | 说明 | 示例 |
 | :--- | :--- | :--- | :--- |
-| `pageSize` | Number | 每页数据条数 | 10 |
+| `pageSize` | Number | 每页数据条数，最大 100 | 10 |
 | `currentPage` | Number | 当前目标页码 | 1 |
+| `date` | String | 可选，精确日期，格式为 `YYYY-MM-DD`；格式无效时返回 400 | 2021-04-15 |
+| `keyword` | String | 可选，搜索标题或版权信息，最多 100 字 | 加拿大 |
 
-- **返回示例**:
+- **示例**:
+  `https://qwq.gs/api/getList?pageSize=3&currentPage=1&keyword=加拿大`
+
+- **返回示例**（`totle` 为旧字段名，与 `total` 相同，保留以兼容旧客户端）:
 ```json
 {
     "totle": 10,
+    "total": 10,
     "list": [
         {
             "id": 7,
@@ -224,6 +240,27 @@ npm run dev
             "thumbnail": "/img/2023/10/23/2023-10-23_hd_thumbnail.jpg"
         }
     }
+}
+```
+
+---
+
+## 4. 获取随机图片列表
+从全部已保存的图片中随机返回一批，前端"随缘"按钮使用此接口。
+
+- **请求地址**: `/getRandom`
+- **请求方法**: `GET`
+- **请求参数**:
+
+| 参数名 | 类型 | 说明 | 示例 |
+| :--- | :--- | :--- | :--- |
+| `count` | Number | 返回条数，默认 9，最大 50 | 9 |
+
+- **返回示例**:
+```json
+{
+    "count": 9,
+    "list": [ /* 与 getList 的 list 字段结构相同 */ ]
 }
 ```
 

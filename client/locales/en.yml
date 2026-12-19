@@ -9,9 +9,18 @@ notice:
   loadingMore: Loading more
   more: More
   loading: Loading
+  random: Random
+  randomHome: Random page · Back to home
 
 index:
   today: Today
+  date: Date
+  keyword: Keyword
+  searchTitle: Find images
+  searchPlaceholder: Search title or copyright
+  search: Search
+  clear: Clear
+  close: Close
 
 detail:
   greyscale: Greyscale
@@ -25,3 +34,4 @@ detail:
 
 footer:
   buildTime: build time
+  version: version

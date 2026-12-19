@@ -1,6 +1,6 @@
 <script setup lang="ts">
 const { isDark, toggleDark } = useDarks()
-const { t, toggleLocale, language } = useLanguage()
+const { t, toggleLocale, language, languageName } = useLanguage()
 const headerStore = useHeaderStore()
 const router = useRouter()
 
@@ -24,7 +24,12 @@ const initDarkStatus = () => {
 
 // back
 const back = () => {
-	router.back()
+	// 有站内来路(含F5后,history.state.back保留)则原路返回;无来路(直接打开链接)回本端首页
+	if (router.options.history.state?.back) {
+		router.back()
+	} else {
+		router.replace('/pc')
+	}
 }
 
 // go home
@@ -86,6 +91,17 @@ const clickLang = () => {
 		state.langAnimation = false
 	}, 100)
 }
+
+// 点击随缘按钮
+const imageStore = useImageStore()
+const clickRandom = () => {
+	if (imageStore.isRandomMode) {
+		// 随机态再点骰子:再摇一批(#37 Codex方案)
+		imageStore.refreshRandom()
+	} else {
+		imageStore.enterRandomMode()
+	}
+}
 </script>
 
 <template>
@@ -103,15 +119,26 @@ const clickLang = () => {
 		</div>
 		<div class="header-center"></div>
 		<div class="header-right">
+			<imageSearch v-if="!headerStore.needBack" />
+			<div
+				:class="{
+					'random-btn': true,
+					'random-active': imageStore.isRandomMode,
+				}"
+				:title="t('notice.random')"
+				@click="clickRandom"
+			>
+				<i-ion:dice-outline class="icon" />
+			</div>
 			<div
 				:class="{
 					'lang-btn': true,
 					'lang-click': state.langAnimation,
 				}"
+				:title="languageName"
 				@click="clickLang"
 			>
-				<span class="text">{{ language }}</span>
-				<i-ion:language-outline class="icon" />
+				<span class="lang-badge">{{ language }}</span>
 			</div>
 			<div class="dark-btn">
 				<i-carbon:asleep
@@ -206,17 +233,36 @@ $left-right-margin: 30px; // 左右边距
 		display: flex;
 		align-items: center;
 		margin-right: $left-right-margin;
-		.lang-btn {
-			margin-right: calc(20px + 1.2em);
+		.random-btn {
+			margin-right: 12px;
 			display: flex;
 			align-items: center;
 			cursor: pointer;
 			transition: transform 0.2s cubic-bezier(0.08, 0.63, 0.48, 0.95);
 			transform: scale(1);
-			.text {
-				font-size: 12px;
-				zoom: 50%;
-				margin-right: 6px;
+			.icon {
+				font-size: 16px;
+			}
+		}
+		.random-btn:hover {
+			transform: scale(1.08);
+		}
+		.random-active {
+			color: #858ae3;
+		}
+		.lang-btn {
+			margin-right: calc(12px + 1.2em);
+			display: flex;
+			align-items: center;
+			cursor: pointer;
+			transition: transform 0.2s cubic-bezier(0.08, 0.63, 0.48, 0.95);
+			transform: scale(1);
+			.lang-badge {
+				font-size: 15px;
+				font-weight: 600;
+				line-height: 1;
+				width: 1.2em;
+				text-align: center;
 			}
 		}
 		.lang-click {
@@ -234,6 +280,15 @@ $left-right-margin: 30px; // 左右边距
 }
 
 html.dark .pc-header {
-	background-color: rgba(0, 0, 0, 0.72);
+	background-color: rgba(18, 18, 19, 0.82);
+	border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+
+	.lang-btn:hover {
+		background-color: rgba(133, 138, 227, 0.16);
+	}
+
+	.random-btn:hover {
+		background-color: rgba(133, 138, 227, 0.16);
+	}
 }
 </style>

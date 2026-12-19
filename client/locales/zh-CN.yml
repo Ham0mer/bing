@@ -9,9 +9,18 @@ notice:
   loadingMore: 正在加载更多
   more: 再来点图
   loading: 正在加载
+  random: 随缘
+  randomHome: 当前为随机页面，返回首页
 
 index:
   today: 今天
+  date: 日期
+  keyword: 关键词
+  searchTitle: 查找图片
+  searchPlaceholder: 搜索标题或版权信息
+  search: 搜索
+  clear: 清空
+  close: 关闭
 
 detail:
   greyscale: 灰度
@@ -25,3 +34,4 @@ detail:
 
 footer:
   buildTime: 编译时间
+  version: 版本

@@ -104,6 +104,19 @@
 			color: #999999;
 		}
 
+		.is-random-home {
+			margin: 10px 0;
+			text-align: center;
+			font-size: 12px;
+			line-height: 39px;
+			color: #999999;
+			cursor: pointer;
+
+			&:hover {
+				color: #666666;
+			}
+		}
+
 		.is-no-more-text {
 			margin: 10px 0;
 			text-align: center;
@@ -120,7 +133,7 @@ html.dark {
 		.image-list {
 			.image-item {
 				.image-list-content {
-					background-color: rgba(0, 0, 0, 0.52);
+					background-color: rgba(18, 18, 19, 0.82);
 
 					.title {
 						.date {
@@ -132,8 +145,9 @@ html.dark {
 		}
 
 		.load-more-btn {
-			color: #000;
-			background-color: #FFFFFFCC;
+			color: #e5e7eb;
+			background-color: #19191b;
+			border: 1px solid rgba(133, 138, 227, 0.35);
 		}
 	}
 }

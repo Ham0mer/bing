@@ -6,9 +6,11 @@ const webInfoStore = useWebInfoStore()
 
 const state = reactive({
 	compileTime: '',
+	version: '',
 })
 
 state.compileTime = dayjs(versionJSON.compileTime).format('YYYY-MM-DD HH:mm:ss')
+state.version = versionJSON.version || 'dev'
 </script>
 
 <template>
@@ -38,7 +40,11 @@ state.compileTime = dayjs(versionJSON.compileTime).format('YYYY-MM-DD HH:mm:ss')
 		</div>
 		<div class="copyright">Copyright © 2025 qwq.gs</div>
 		<div class="build-time">
-			{{ `${t('footer.buildTime')}: ${state.compileTime}` }}
+			{{
+				`${t('footer.buildTime')}: ${state.compileTime} · ${t(
+					'footer.version'
+				)}: ${state.version}`
+			}}
 		</div>
 		<div
 			v-if="webInfoStore.webInfo.htmlSlot?.afterFooter"
@@ -86,7 +92,7 @@ state.compileTime = dayjs(versionJSON.compileTime).format('YYYY-MM-DD HH:mm:ss')
 
 html.dark {
 	.h5-footer {
-		background-color: #f5f5f511;
+		background-color: #191919;
 	}
 }
 </style>

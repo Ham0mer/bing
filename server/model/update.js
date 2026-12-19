@@ -1,14 +1,14 @@
 // 新增/更新图片
+const timers = require("node:timers/promises");
 
 // 导入配置文件
 const {
   installConfig,
   apiBaseConfig,
 } = require("../config/config");
-const { baseConfig } = require("../data/config");
 
 // 初始化配置项
-const retryTimeout = baseConfig.retryTimeout || 10000;
+const maxRetries = 10;
 const { dir, databaseTable } = installConfig;
 const { static } = apiBaseConfig;
 
@@ -29,13 +29,6 @@ const { eventBus } = require("./eventBus"); // 事件总线
 // 第三方模块
 const dayjs = require("dayjs");
 
-// 错误收集器
-let errorList = []; // 错误列表
-let retryTime = 0; // 重试次数
-eventBus.on("on-error", (error) => {
-  errorList.push(error);
-});
-
 // 并发处理图片
 const processImage = function (saveDir) {
   processImageGrey(saveDir, { quality: 90 });
@@ -55,13 +48,12 @@ const updateBing = async function () {
   logger.info("当前时间: " + dayjs());
   logger.info("保存目录: " + saveDir);
   // 获取bing官方数据
-  let bingJson = await getBingJson();
-  // 校验bingJson
-  if (!(bingJson.images && bingJson.images[0])) {
-    return retry();
+  const bingJson = await getBingJson();
+  if (!bingJson?.images?.[0]) {
+    throw new Error("必应未返回图片信息");
   }
   // 创建目录
-  await createDirectorySync(saveDir, true);
+  createDirectorySync(saveDir, true);
   // 下载图片
   await downloadImageSync(
     "https://cn.bing.com" + bingJson.images[0].url,
@@ -88,60 +80,62 @@ const updateBing = async function () {
     thumbnail: `${baseImgUrl}_hd_thumbnail_480_270.jpg`,
     gaussian: `${baseImgUrl}_hd_gaussian_20.jpg`,
   };
-  const SQL_CHECK = `SELECT * FROM ${databaseTable}
-    WHERE date='${dayjs().format("YYYY-MM-DD")}'`;
-  const SQL_INSERT = `
-        INSERT INTO ${databaseTable}
-          (title, copyright, date, base64, url, color)
-        VALUES
-          ('${bingJson.images[0].title}',
-          '${bingJson.images[0].copyright}',
-          '${dayjs().format("YYYY-MM-DD")}',
-          '${imageBase64}',
-          '${JSON.stringify(urlObj)}',
-          '${JSON.stringify(mainColor)}');
-    `;
-  const SQL_UPDATE = `
-        UPDATE ${databaseTable} SET
-          title='${bingJson.images[0].title}',
-          copyright='${bingJson.images[0].copyright}',
-          base64='${imageBase64}',
-          url='${JSON.stringify(urlObj)}',
-          color='${JSON.stringify(mainColor)}'
-        WHERE date='${dayjs().format("YYYY-MM-DD")}'
-    `;
-  // 写入数据库
-  if ((await operateDb(SQL_CHECK, null)).data.length === 0) {
-    await operateDb(SQL_INSERT, null).then((result) => {
-      logger.info("数据库-写入成功");
-    });
-  } else {
-    await operateDb(SQL_UPDATE, null).then((result) => {
-      logger.info("数据库-更新成功");
-    });
-  }
-  // 重试逻辑
-  if (errorList.length === 0) {
-    logger.info("成功");
-    // res.send("成功");
-  } else {
-    retry();
-  }
+  const SQL_UPSERT = `
+    INSERT INTO ${databaseTable}
+      (title, copyright, date, base64, url, color)
+    VALUES (?, ?, ?, ?, ?, ?)
+    ON CONFLICT(date) DO UPDATE SET
+      title = excluded.title,
+      copyright = excluded.copyright,
+      base64 = excluded.base64,
+      url = excluded.url,
+      color = excluded.color,
+      timestamp = CURRENT_TIMESTAMP;
+  `;
+  const sqlParams = [
+    bingJson.images[0].title,
+    bingJson.images[0].copyright,
+    dayjs().format("YYYY-MM-DD"),
+    imageBase64,
+    JSON.stringify(urlObj),
+    JSON.stringify(mainColor),
+  ];
+  await operateDb(SQL_UPSERT, sqlParams);
+  logger.info("数据库-写入成功");
 };
 
-const retry = () => {
-  if (retryTime >= 10) {
-    retryTime = 0;
-    logger.error("失败 " + errorList);
-    return;
+// 同一次失败可能既触发 on-error 又抛出异常，每轮只安排一次重试。
+async function runUpdate(retryTimeout) {
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    const errorList = [];
+    const collect = (source) => errorList.push(source);
+    eventBus.on("on-error", collect);
+    try {
+      await updateBing();
+      if (errorList.length === 0) {
+        logger.info("成功");
+        return;
+      }
+    } catch (err) {
+      errorList.push(err?.data?.message || err?.message || String(err));
+    } finally {
+      eventBus.off("on-error", collect);
+    }
+
+    const reason = errorList.join(" | ");
+    if (attempt === maxRetries) {
+      logger.error(`重试 ${maxRetries} 次后更新失败: ${reason}`);
+      return;
+    }
+    const wait = retryTimeout * (attempt + 1);
+    logger.error(`更新失败: ${reason}，${wait}ms 后第 ${attempt + 1} 次重试`);
+    await timers.setTimeout(wait);
   }
-  retryTime++;
-  logger.error("发生了错误,正在重试中 次数: " + retryTime);
-  errorList = [];
-  setTimeout(function () {
-    updateBing();
-  }, retryTimeout * retryTime);
 }
 
-// run
-updateBing();
+if (require.main === module) {
+  const { baseConfig } = require("../data/config");
+  runUpdate(baseConfig.retryTimeout || 10000);
+}
+
+module.exports = { runUpdate };

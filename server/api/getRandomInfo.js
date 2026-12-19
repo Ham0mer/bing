@@ -18,8 +18,8 @@ const getRandomInfo = (req, res) => {
     const today = dayjs();
     const randomDate = dayjs(startDate).add(Math.floor(Math.random() * today.diff(startDate, 'day')), 'day');
     
-    const SQL_GET_RANDOM_INFO = `SELECT * FROM ${databaseTable} WHERE date='${randomDate.format('YYYY-MM-DD')}'`;
-    const info = operateDb(SQL_GET_RANDOM_INFO, null);
+    const SQL_GET_RANDOM_INFO = `SELECT * FROM ${databaseTable} WHERE date = ?`;
+    const info = operateDb(SQL_GET_RANDOM_INFO, [randomDate.format('YYYY-MM-DD')]);
     
     Promise.all([info])
         .then((values) => {

@@ -1,6 +1,6 @@
 services:
   bing:
-    image: ghcr.io/ham0mer/bing:main
+    image: ghcr.io/ham0mer/bing:latest
     container_name: bing
     restart: unless-stopped
     ports:

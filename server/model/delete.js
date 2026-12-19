@@ -85,8 +85,8 @@ const deleteExpired = async () => {
         cleanFileSystem(dir, expiredDate);
 
         // 2. 清理数据库数据 (使用 <= 清理以前的所有数据)
-        const SQL_DELETE = `DELETE FROM ${databaseTable} WHERE date <= '${dateLimitStr}';`;
-        await operateDb(SQL_DELETE, null);
+        const SQL_DELETE = `DELETE FROM ${databaseTable} WHERE date <= ?;`;
+        await operateDb(SQL_DELETE, [dateLimitStr]);
         logger.info("数据库-(清理)完成");
 
     } catch (err) {

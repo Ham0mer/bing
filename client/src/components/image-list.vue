@@ -16,9 +16,47 @@ const props = withDefaults(defineProps<Props>(), {
 const state = reactive({
 	loadMap: {}, // 图片加载状态
 	loadCount: 2, // 加载次数 3-loadCount 为实际加载次数
+	listVersion: 0, // 列表被整体替换的次数(参与 key，强制重建加载链)
 }) as UnwrapNestedRefs<any>
 
 const imageList = ref()
+
+watch(
+	() => imageStore.filterVersion,
+	() => {
+		state.loadMap = {}
+		state.loadCount = 2
+	}
+)
+
+// 搜索/清空后的刷新会整体替换列表：被复用的列表项不会重新登记加载链，
+// 后面的图会一直卡在占位图，所以在新数据到达的同一次渲染里重置加载链并让列表项全部重新挂载
+// (等 refreshing 变回 false 再做会多渲染一次，刚挂载的 pmage 被立即卸载后会报错)
+let pendingListReset = false
+watch(
+	() => imageStore.refreshing,
+	(refreshing) => {
+		if (refreshing) pendingListReset = true
+	}
+)
+watch(
+	() => imageStore.dataList,
+	() => {
+		if (!pendingListReset) return
+		pendingListReset = false
+		state.loadMap = {}
+		state.listVersion++
+	}
+)
+
+// 随机模式切换时重置图片加载状态
+watch(
+	() => imageStore.randomVersion,
+	() => {
+		state.loadMap = {}
+		state.loadCount = 2
+	}
+)
 
 // 节流
 // const reduceFn = (fn: Function, delay = 100) => {
@@ -96,6 +134,8 @@ const beforeLoad = (next: Function, index: number) => {
 }
 
 const onload = (index: number) => {
+	// 搜索/随机切换会清空 loadMap，旧图片迟到的回调直接忽略
+	if (!state.loadMap[index]) return
 	state.loadMap[index].status = true
 	nextTick(() => {
 		state.loadMap[index + 1] && state.loadMap[index + 1].next()
@@ -103,6 +143,7 @@ const onload = (index: number) => {
 }
 
 const onerror = (index: number) => {
+	if (!state.loadMap[index]) return
 	state.loadMap[index].status = false
 	nextTick(() => {
 		state.loadMap[index + 1] && state.loadMap[index + 1].next()
@@ -117,14 +158,24 @@ const clickImage = (item: any) => {
 <template>
 	<div ref="imageList" class="image-list">
 		<div
-			v-if="props.showInfoText && imageStore.refreshing"
+			v-if="
+				props.showInfoText && imageStore.refreshing && !imageStore.isRandomMode
+			"
 			class="info-text is-refreshing"
 		>
 			{{ t('notice.refreshing') }}
 		</div>
 		<div
-			v-for="(item, index) in imageStore.dataList"
-			:key="item?.id"
+			v-if="props.showInfoText && imageStore.randomLoading"
+			class="info-text is-refreshing"
+		>
+			{{ t('notice.refreshing') }}
+		</div>
+		<div
+			v-for="(item, index) in imageStore.isRandomMode
+				? imageStore.randomList
+				: imageStore.dataList"
+			:key="`${state.listVersion}-${imageStore.randomVersion}-${item?.id}`"
 			class="image-item"
 			@click="clickImage(item)"
 		>
@@ -139,16 +190,30 @@ const clickImage = (item: any) => {
 			<slot name="content" :data="item"></slot>
 		</div>
 		<div
-			v-if="props.showInfoText && imageStore.loadingMore"
+			v-if="
+				props.showInfoText && imageStore.loadingMore && !imageStore.isRandomMode
+			"
 			class="info-text is-loading-more"
 		>
 			{{ t('notice.loadingMore') }}
 		</div>
 		<div
-			v-if="props.showInfoText && imageStore.noMore"
+			v-if="props.showInfoText && imageStore.noMore && !imageStore.isRandomMode"
 			class="info-text is-no-more"
 		>
 			{{ t('notice.noMore') }}
+		</div>
+		<div
+			v-if="
+				props.showInfoText &&
+				imageStore.isRandomMode &&
+				!imageStore.randomLoading &&
+				imageStore.randomList.length > 0
+			"
+			class="info-text is-random-home"
+			@click="imageStore.exitRandomMode()"
+		>
+			{{ t('notice.randomHome') }}
 		</div>
 	</div>
 </template>
